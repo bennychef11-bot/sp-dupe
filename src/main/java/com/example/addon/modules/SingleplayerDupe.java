@@ -3,7 +3,6 @@ package com.example.addon.modules;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.modules.Categories;
 import meteordevelopment.meteorclient.systems.modules.Module;
-import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,7 +52,7 @@ public class SingleplayerDupe extends Module {
     private void dupe() {
         if (!isActive() || mc.player == null) return;
 
-        IntegratedServer server = Utils.getSingleplayerServer();
+        IntegratedServer server = mc.getSingleplayerServer();
         if (server == null) {
             error("Singleplayer only - no integrated server found.");
             return;
