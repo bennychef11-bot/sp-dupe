@@ -1,14 +1,15 @@
 package com.example.addon.modules;
 
+import com.example.addon.AddonTemplate;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.modules.Categories;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
@@ -16,6 +17,9 @@ import static meteordevelopment.meteorclient.MeteorClient.mc;
  * Singleplayer-only dupe button.
  * Press the keybind -> the integrated server gives you copies of the item in your main hand.
  * Does nothing (and says so) on multiplayer servers.
+ *
+ * The server object is only touched through Executor + reflection so this addon
+ * compiles even when the server class has supertypes missing from the build classpath.
  */
 public class SingleplayerDupe extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -52,7 +56,7 @@ public class SingleplayerDupe extends Module {
     private void dupe() {
         if (!isActive() || mc.player == null) return;
 
-        IntegratedServer server = mc.getSingleplayerServer();
+        final Object server = mc.getSingleplayerServer();
         if (server == null) {
             error("Singleplayer only - no integrated server found.");
             return;
@@ -67,11 +71,21 @@ public class SingleplayerDupe extends Module {
         final int count = copies.get();
         final boolean fill = topUp.get();
 
-        // Inventory changes must happen on the server thread, otherwise the
+        // Inventory changes must run on the server thread, otherwise the
         // client just desyncs and the "dupe" vanishes on the next sync.
-        server.execute(() -> {
-            ServerPlayer sp = server.getPlayerList().getPlayer(id);
-            if (sp == null) return;
+        try {
+            ((Executor) server).execute(() -> dupeOnServer(server, id, count, fill));
+        } catch (Throwable t) {
+            AddonTemplate.LOG.error("sp-dupe: could not schedule dupe on the server", t);
+            error("Could not reach the integrated server (see log).");
+        }
+    }
+
+    private void dupeOnServer(Object server, UUID id, int count, boolean fill) {
+        try {
+            Object playerList = server.getClass().getMethod("getPlayerList").invoke(server);
+            Object found = playerList.getClass().getMethod("getPlayer", UUID.class).invoke(playerList, id);
+            if (!(found instanceof ServerPlayer sp)) return;
 
             ItemStack held = sp.getMainHandItem();
             if (held.isEmpty()) return;
@@ -82,10 +96,12 @@ public class SingleplayerDupe extends Module {
             }
 
             for (int i = 0; i < count; i++) {
-                ItemStack copy = held.copy(); // copy() keeps enchants, names, NBT/components
+                ItemStack copy = held.copy(); // copy() keeps enchants, names, components
                 sp.getInventory().add(copy);
                 if (!copy.isEmpty()) sp.drop(copy, false); // inventory full -> drop leftovers
             }
-        });
+        } catch (Throwable t) {
+            AddonTemplate.LOG.error("sp-dupe: dupe failed on the server thread", t);
+        }
     }
 }
