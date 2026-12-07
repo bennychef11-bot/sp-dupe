@@ -98,7 +98,7 @@ public class SingleplayerDupe extends Module {
             for (int i = 0; i < count; i++) {
                 ItemStack copy = held.copy(); // copy() keeps enchants, names, components
                 sp.getInventory().add(copy);
-                if (!copy.isEmpty()) sp.drop(copy, false); // inventory full -> drop leftovers
+                if (!copy.isEmpty()) break; // inventory full -> stop adding copies
             }
         } catch (Throwable t) {
             AddonTemplate.LOG.error("sp-dupe: dupe failed on the server thread", t);
